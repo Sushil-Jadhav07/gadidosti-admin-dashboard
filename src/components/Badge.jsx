@@ -26,6 +26,7 @@ const statusConfig = {
   'Pending':         'bg-amber-50 text-amber-700 border-amber-200',
   'Rejected':        'bg-red-50 text-red-700 border-red-200',
   'Open':            'bg-red-50 text-red-700 border-red-200',
+  'Contacted':       'bg-blue-50 text-blue-700 border-blue-200',
   'Under Review':    'bg-blue-50 text-blue-700 border-blue-200',
   'Resolved':        'bg-green-50 text-green-700 border-green-200',
   'Paid':            'bg-green-50 text-green-700 border-green-200',

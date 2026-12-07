@@ -8,6 +8,7 @@ export const PAGE_KEYS = [
   { key: 'tracking', label: 'Live Tracking' },
   { key: 'chats', label: 'Chats' },
   { key: 'monthly_hiring', label: 'Monthly Hiring' },
+  { key: 'enquiries', label: 'Enquiries' },
   { key: 'users', label: 'Users' },
   { key: 'brokers', label: 'Brokers' },
   { key: 'pricing', label: 'Pricing' },

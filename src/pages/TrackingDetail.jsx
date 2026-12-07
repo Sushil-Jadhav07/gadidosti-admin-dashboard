@@ -41,6 +41,11 @@ function formatYesNo(value) {
   return value === true || value === 'true' || value === 1 || value === '1' ? 'Yes' : 'No';
 }
 
+function formatSpeed(value) {
+  if (value == null || value === '') return '—';
+  return `${Math.round(Number(value))} km/hr`;
+}
+
 // Compact grid of small tiles instead of tall stacked key/value rows — the same data used to
 // take 5 separate full-width cards, each several hundred px tall, forcing a lot of scrolling
 // just to see fields most devices don't even report anyway (a lot of these come back empty).
@@ -114,6 +119,7 @@ function formatFieldValue(key, value) {
   if (HISTORY_FIELDS.has(key)) return Array.isArray(value) && value.length ? `${value.length} event${value.length === 1 ? '' : 's'}` : 'None';
   if (value == null || value === '') return '—';
   if (key === 'ignition') return value === true || value === 'true' ? 'On' : value === false || value === 'false' ? 'Off' : '—';
+  if (key === 'speed') return formatSpeed(value);
   if (YES_NO_FIELDS.has(key)) return formatYesNo(value);
   if (DATE_FIELDS.has(key)) return formatDateTime(value);
   if (KM_FIELDS.has(key)) return formatKm(value);
@@ -267,7 +273,7 @@ export default function TrackingDetail() {
 
           {/* Quick stats — the four fields people actually check first, no scrolling needed */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <QuickStat icon={Gauge} label="Speed" value={device.speed != null ? `${device.speed} km/hr` : '—'} />
+            <QuickStat icon={Gauge} label="Speed" value={formatSpeed(device.speed)} />
             <QuickStat icon={Compass} label="Heading" value={device.course != null ? `${device.course}°` : '—'} />
             <QuickStat icon={Fuel} label="Ignition" value={formatFieldValue('ignition', device.ignition)} />
             <QuickStat icon={BatteryFull} label="Last Update" value={formatDateTime(device.lastUpdate)} />

@@ -19,6 +19,11 @@ function formatDateTime(value) {
   return date.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+function formatSpeed(value) {
+  if (value == null || value === '') return '—';
+  return Math.round(Number(value));
+}
+
 export default function Tracking() {
   const navigate = useNavigate();
   const [devices, setDevices] = useState([]);
@@ -159,7 +164,7 @@ export default function Tracking() {
                     <td className="whitespace-nowrap font-mono text-xs text-neutral-500">{device.deviceImei}</td>
                     <td className="whitespace-nowrap">{device.truckRegistration || <span className="text-neutral-300">Not linked</span>}</td>
                     <td><Badge status={statusLabel(device.status)} /></td>
-                    <td className="whitespace-nowrap flex items-center gap-1"><Gauge size={13} className="text-neutral-400" />{device.speed ?? '—'} km/hr</td>
+                    <td className="whitespace-nowrap flex items-center gap-1"><Gauge size={13} className="text-neutral-400" />{formatSpeed(device.speed)} km/hr</td>
                     <td>{device.ignition === true ? 'On' : device.ignition === false ? 'Off' : '—'}</td>
                     <td className="whitespace-nowrap text-neutral-500">
                       {formatDateTime(device.lastUpdate)}
