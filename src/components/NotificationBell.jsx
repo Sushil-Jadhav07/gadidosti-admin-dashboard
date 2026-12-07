@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck } from 'lucide-react';
 import { api, getToken } from '../services/api';
 
@@ -11,6 +12,7 @@ function timeAgo(dateStr) {
 }
 
 export default function NotificationBell() {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -55,6 +57,15 @@ export default function NotificationBell() {
     try { await api.patch('/api/users/notifications/read-all', {}, token); } catch {}
   };
 
+  // Not every notification links anywhere (meta is free-form per NotificationModel.create
+  // call site) — only jump when a booking_id is actually there (booking leads, incidents,
+  // the new trip-maintenance alert), otherwise just mark read same as before.
+  const handleClick = (n) => {
+    if (!n.is_read) markRead(n.id);
+    const bookingId = n.meta?.booking_id;
+    if (bookingId) { setOpen(false); navigate(`/bookings/${bookingId}`); }
+  };
+
   return (
     <div className="relative" ref={dropRef}>
       <button
@@ -90,7 +101,7 @@ export default function NotificationBell() {
               notifications.map((n) => (
                 <button
                   key={n.id}
-                  onClick={() => !n.is_read && markRead(n.id)}
+                  onClick={() => handleClick(n)}
                   className={`w-full text-left px-4 py-3 hover:bg-neutral-50 transition-colors flex gap-2 ${!n.is_read ? 'bg-primary/5' : ''}`}
                 >
                   <span className={`mt-1.5 w-1.5 h-1.5 rounded-full flex-shrink-0 ${!n.is_read ? 'bg-primary' : 'bg-transparent'}`} />

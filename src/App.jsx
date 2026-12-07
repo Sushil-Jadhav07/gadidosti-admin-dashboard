@@ -32,6 +32,7 @@ import Invoices from './pages/Invoices';
 import Chats from './pages/Chats';
 import MonthlyHiring from './pages/MonthlyHiring';
 import Enquiries from './pages/Enquiries';
+import Mechanics from './pages/Mechanics';
 import Login from './pages/Login';
 import { api } from './services/api';
 import { requestFcmToken, onForegroundMessage } from './lib/firebase';
@@ -231,6 +232,7 @@ export default function App() {
             <Route path="/chats"     element={<PageGuard user={user} pageKey="chats"><Chats /></PageGuard>} />
             <Route path="/monthly-hiring" element={<PageGuard user={user} pageKey="monthly_hiring"><MonthlyHiring /></PageGuard>} />
             <Route path="/enquiries" element={<PageGuard user={user} pageKey="enquiries"><Enquiries /></PageGuard>} />
+            <Route path="/mechanics" element={<PageGuard user={user} pageKey="mechanics"><Mechanics /></PageGuard>} />
             <Route path="/pricing"   element={<PageGuard user={user} pageKey="pricing"><Pricing /></PageGuard>} />
             <Route path="/disputes"  element={<PageGuard user={user} pageKey="disputes"><Disputes /></PageGuard>} />
             <Route path="/incidents" element={<PageGuard user={user} pageKey="incidents"><Incidents /></PageGuard>} />

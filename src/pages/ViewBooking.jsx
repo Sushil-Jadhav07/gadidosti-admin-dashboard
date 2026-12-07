@@ -599,6 +599,30 @@ export default function ViewBooking() {
 
         <DeletedBadge deletedAt={booking.deletedAt} />
 
+        {booking.underMaintenance && (
+          <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 flex items-start justify-between gap-3 flex-wrap">
+            <div className="flex items-start gap-2.5">
+              <Wrench size={16} className="text-orange-600 mt-0.5 flex-shrink-0" />
+              <div>
+                <p className="text-sm font-bold text-orange-800">Under Maintenance</p>
+                <p className="text-xs text-orange-700 mt-0.5">
+                  The driver marked this trip under maintenance
+                  {booking.maintenanceSince ? ` at ${new Date(booking.maintenanceSince).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.
+                  The trip's real status is unaffected — this clears automatically once the driver toggles it off.
+                </p>
+              </div>
+            </div>
+            {(booking.driverPhone || booking.driver?.phone) && (
+              <a
+                href={`tel:${booking.driverPhone || booking.driver?.phone}`}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-orange-600 text-white text-xs font-bold hover:bg-orange-700 transition-colors flex-shrink-0"
+              >
+                <Phone size={13} /> Call Driver
+              </a>
+            )}
+          </div>
+        )}
+
         <div className="bg-neutral-50 rounded-2xl p-4">
           <StatusTimeline status={booking.status} />
         </div>
