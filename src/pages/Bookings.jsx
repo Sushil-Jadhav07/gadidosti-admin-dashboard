@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Search, Eye, Pencil, ChevronLeft, ChevronRight, Truck,
   Building2, Trash2, AlertTriangle, Undo2, MoreVertical, Filter, Download, TrendingUp, TrendingDown,
+  MessageCircle,
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 import Badge from '../components/Badge';
@@ -651,6 +652,13 @@ export default function Bookings() {
                       <CategoryIcon category={booking.truckCategory} />
                       <div>
                         <span className="font-medium text-neutral-800" title={booking.truckType || booking.truckCategory || undefined}>{bookingRef(booking)}</span>
+                        {booking.source === 'whatsapp' && (
+                          <span className="block mt-1" title="Created via the WhatsApp booking bot — no KYC done, no driver auto-matched, needs a manual follow-up call">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-green-50 text-green-700 border border-green-200">
+                              <MessageCircle size={10} /> via WhatsApp
+                            </span>
+                          </span>
+                        )}
                         {booking.deletedAt && (
                           <span className="block mt-1"><DeletedBadge deletedAt={booking.deletedAt} className="whitespace-normal max-w-[220px]" /></span>
                         )}

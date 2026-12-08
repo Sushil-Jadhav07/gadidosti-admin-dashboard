@@ -599,6 +599,20 @@ export default function ViewBooking() {
 
         <DeletedBadge deletedAt={booking.deletedAt} />
 
+        {booking.source === 'whatsapp' && (
+          <div className="bg-green-50 border border-green-200 rounded-2xl p-4 flex items-start gap-2.5">
+            <MessageCircle size={16} className="text-green-600 mt-0.5 flex-shrink-0" />
+            <div>
+              <p className="text-sm font-bold text-green-800">Created via WhatsApp</p>
+              <p className="text-xs text-green-700 mt-0.5">
+                This customer booked through the WhatsApp bot for an area outside normal
+                coverage — no KYC was done and no driver was auto-matched. Call the client to
+                confirm details, set the price (Edit), and assign a driver manually.
+              </p>
+            </div>
+          </div>
+        )}
+
         {booking.underMaintenance && (
           <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 flex items-start justify-between gap-3 flex-wrap">
             <div className="flex items-start gap-2.5">
