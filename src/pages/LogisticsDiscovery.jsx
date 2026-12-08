@@ -175,7 +175,7 @@ export default function LogisticsDiscovery() {
         <p className="text-sm text-neutral-500 mt-1">Find goods transport brokers and logistics companies — live Google Places search</p>
       </div>
 
-      <div className="card p-5">
+      <div className="card p-5 overflow-visible">
         <div className="flex items-center gap-2.5 mb-4">
           <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
             <Search size={18} className="text-primary" />
@@ -197,7 +197,7 @@ export default function LogisticsDiscovery() {
           ))}
         </div>
 
-        <div className="mt-3">
+        <div className="mt-3 flex flex-col sm:flex-row gap-2">
           {mode === 'city' ? (
             <input
               type="text"
@@ -205,7 +205,7 @@ export default function LogisticsDiscovery() {
               onChange={(e) => setCity(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && search()}
               placeholder="e.g. Nagpur"
-              className="form-input w-full"
+              className="form-input flex-1"
             />
           ) : (
             <PlacesAutocompleteInput
@@ -213,11 +213,9 @@ export default function LogisticsDiscovery() {
               onChange={(v) => { setAddress(v); setCoords(null); }}
               onPlaceSelect={({ address: addr, lat, lng }) => { setAddress(addr); setCoords({ lat, lng }); }}
               placeholder="Type an address and pick a suggestion..."
-              className="form-input w-full"
+              className="form-input"
             />
           )}
-        </div>
-        <div className="mt-2 flex flex-col sm:flex-row gap-2">
           <CategorySelect value={category} onChange={setCategory} />
           <button
             onClick={search}

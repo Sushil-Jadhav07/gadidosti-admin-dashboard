@@ -118,7 +118,7 @@ export default function Mechanics() {
         <p className="text-sm text-neutral-500 mt-1">Find repair workshops near any address — same live Google Places search the driver app uses</p>
       </div>
 
-      <div className="card p-5">
+      <div className="card p-5 overflow-visible">
         <div className="flex items-center gap-2.5 mb-4">
           <div className="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center flex-shrink-0">
             <Wrench size={18} className="text-amber-600" />
@@ -126,13 +126,22 @@ export default function Mechanics() {
           <p className="text-sm font-semibold text-secondary">Search by address</p>
         </div>
 
-        <PlacesAutocompleteInput
-          value={address}
-          onChange={(v) => { setAddress(v); setCoords(null); }}
-          onPlaceSelect={({ address: addr, lat, lng }) => { setAddress(addr); setCoords({ lat, lng }); }}
-          placeholder="Type an address and pick a suggestion..."
-          className="form-input"
-        />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <PlacesAutocompleteInput
+            value={address}
+            onChange={(v) => { setAddress(v); setCoords(null); }}
+            onPlaceSelect={({ address: addr, lat, lng }) => { setAddress(addr); setCoords({ lat, lng }); }}
+            placeholder="Type an address and pick a suggestion..."
+            className="form-input"
+          />
+          <button
+            onClick={() => search()}
+            disabled={loading || !coords}
+            className="px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-bold hover:bg-primary/90 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5 flex-shrink-0"
+          >
+            <Search size={15} /> Search
+          </button>
+        </div>
 
         <div className="mt-4 flex flex-wrap gap-1.5">
           {CATEGORIES.map((c) => (
@@ -164,14 +173,6 @@ export default function Mechanics() {
             </button>
           ))}
         </div>
-
-        <button
-          onClick={() => search()}
-          disabled={loading || !coords}
-          className="mt-4 w-full sm:w-auto px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-bold hover:bg-primary/90 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
-        >
-          <Search size={15} /> Search
-        </button>
       </div>
 
       {loading && (

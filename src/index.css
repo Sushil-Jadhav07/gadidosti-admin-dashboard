@@ -103,6 +103,38 @@
   .skeleton {
     @apply bg-gradient-to-r from-neutral-200 via-neutral-100 to-neutral-200 bg-[length:200%_100%] animate-shimmer rounded-xl;
   }
+
+  /* Google Places Autocomplete (Mechanics.jsx's "Search by address" field, and any future
+     <Autocomplete> field) — the suggestions panel is injected by the Maps JS SDK straight
+     into <body>, outside React entirely, so it can't be styled via a component className;
+     these are Google's own stable .pac-* hook classes. !important beats Google's own
+     stylesheet, which can load (and so cascade-win) after this file depending on timing.
+     The "powered by Google" credit at the bottom is left alone — required by Google's
+     Places API terms, not just decoration. */
+  .pac-container {
+    @apply bg-white border border-neutral-100 rounded-xl shadow-dropdown font-inter !important;
+    margin-top: 6px !important;
+    padding: 6px !important;
+  }
+  .pac-item {
+    @apply rounded-lg text-sm text-neutral-600 cursor-pointer !important;
+    padding: 8px 10px !important;
+    border-top: none !important;
+  }
+  .pac-item:hover,
+  .pac-item-selected,
+  .pac-item-selected:hover {
+    @apply bg-primary/5 !important;
+  }
+  .pac-icon {
+    margin-top: 4px !important;
+  }
+  .pac-item-query {
+    @apply text-secondary font-semibold !important;
+  }
+  .pac-matched {
+    @apply text-primary !important;
+  }
 }
 
 @layer utilities {
