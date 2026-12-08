@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Truck, Save, IndianRupee, Package, TrendingUp, Percent, Clock, Wallet, Zap, Timer, MapPinned, Route } from "lucide-react";
+import { Truck, Save, IndianRupee, Package, TrendingUp, Percent, Clock, Wallet, Zap, Timer, MapPinned, Route, Building2, Plus, Trash2 } from "lucide-react";
 import Toast from "../components/Toast";
 import { api, getToken } from "../services/api";
 import { TRUCK_TYPES } from "../lib/truckTypes";
@@ -55,6 +55,183 @@ const REGION_META = {
   kerala: { label: "Kerala", color: "#17D86B" },
 };
 
+// Mirrors gadidosti-backend's pricing.model.js DEFAULT_LOCAL_MARKETS exactly — one named
+// regional rate card (currently just Sampla/Rohtak/Jhajjar) that overrides the distance-band
+// lookup entirely whenever a trip is to/from one of its configured towns. Only one market is
+// editable here (not a multi-market manager) — matches what's actually configured today; the
+// backend's own shape (an object keyed by market key) allows more later without a UI rebuild.
+const LOCAL_MARKET_KEY = "samplaRohtakJhajjar";
+const LOCAL_RATE_TRUCK_TYPES = ["tata_ace", "pickup_8ft", "14ft", "17ft", "19ft", "22ft"];
+const FIXED_ROUTE_TRUCK_TYPES = ["tata_ace", "pickup_8ft", "14ft"];
+const OUTSTATION_TRUCK_TYPES = ["tata_ace", "pickup_8ft", "14ft", "17ft"];
+const TRUCK_LABEL = Object.fromEntries(TRUCK_TYPES.map((t) => [t.value, t.label]));
+
+const DEFAULT_LOCAL_MARKETS = {
+  [LOCAL_MARKET_KEY]: {
+    label: "Sampla / Rohtak / Jhajjar",
+    cities: ["Sampla", "Rohtak", "Jhajjar"],
+    localRates: {
+      tata_ace:   { baseFare: 250, baseKm: 5, perKm: 14, waitingPerMin: 2 },
+      pickup_8ft: { baseFare: 350, baseKm: 5, perKm: 16, waitingPerMin: 2 },
+      "14ft":     { baseFare: 600, baseKm: 5, perKm: 22, waitingPerMin: 3 },
+      "17ft":     { baseFare: 800, baseKm: 5, perKm: 28, waitingPerMin: 3 },
+      "19ft":     { baseFare: 1000, baseKm: 5, perKm: 32, waitingPerMin: 4 },
+      "22ft":     { baseFare: 1000, baseKm: 5, perKm: 32, waitingPerMin: 4 },
+    },
+    freeWaitMin: 30,
+    fixedRoutes: [
+      { towns: ["Sampla", "Rohtak"],       distanceKm: 25, prices: { tata_ace: 650,  pickup_8ft: 750,  "14ft": 1100 } },
+      { towns: ["Sampla", "Jhajjar"],      distanceKm: 22, prices: { tata_ace: 600,  pickup_8ft: 700,  "14ft": 1050 } },
+      { towns: ["Sampla", "Bahadurgarh"],  distanceKm: 30, prices: { tata_ace: 750,  pickup_8ft: 850,  "14ft": 1250 } },
+      { towns: ["Rohtak", "Jhajjar"],      distanceKm: 35, prices: { tata_ace: 850,  pickup_8ft: 950,  "14ft": 1400 } },
+      { towns: ["Rohtak", "Delhi"],        distanceKm: 75, prices: { tata_ace: 1600, pickup_8ft: 1800, "14ft": 2500 } },
+      { towns: ["Sampla", "Delhi"],        distanceKm: 65, prices: { tata_ace: 1400, pickup_8ft: 1600, "14ft": 2300 } },
+      { towns: ["Jhajjar", "Gurugram"],    distanceKm: 55, prices: { tata_ace: 1300, pickup_8ft: 1500, "14ft": 2200 } },
+      { towns: ["Rohtak", "Panipat"],      distanceKm: 70, prices: { tata_ace: 1500, pickup_8ft: 1700, "14ft": 2400 } },
+    ],
+    outstationRatePerKm: { tata_ace: 15, pickup_8ft: 17, "14ft": 24, "17ft": 30 },
+    nightChargePct: 0.1,
+  },
+};
+
+// One card for the configured local market: its home-town list, the same-town local-rate table,
+// the named fixed-route list (add/remove a route), the outstation per-km table, and the night
+// charge. A fixed price always wins over the raw local-rate formula for two different named
+// towns — this card edits the SOURCE data for that rule, not the rule itself (see
+// gadidosti-backend's pricing.model.js computeLocalMarketFare).
+function LocalMarketPricingCard({ market, onChange }) {
+  const setField = (field, value) => onChange({ ...market, [field]: value });
+  const setCities = (text) => setField("cities", text.split(",").map((s) => s.trim()).filter(Boolean));
+  const setLocalRate = (type, field, value) => setField("localRates", {
+    ...market.localRates, [type]: { ...market.localRates[type], [field]: value },
+  });
+  const setOutstationRate = (type, value) => setField("outstationRatePerKm", { ...market.outstationRatePerKm, [type]: value });
+
+  const setRoute = (index, next) => {
+    const fixedRoutes = [...market.fixedRoutes];
+    fixedRoutes[index] = next;
+    setField("fixedRoutes", fixedRoutes);
+  };
+  const addRoute = () => setField("fixedRoutes", [
+    ...market.fixedRoutes,
+    { towns: ["", ""], distanceKm: 0, prices: {} },
+  ]);
+  const removeRoute = (index) => setField("fixedRoutes", market.fixedRoutes.filter((_, i) => i !== index));
+
+  return (
+    <div className="card overflow-hidden">
+      <div className="flex items-center gap-3 px-5 py-4" style={{ backgroundColor: "#F9731614" }}>
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: "#F97316" }}>
+          <Building2 size={18} className="text-white" />
+        </div>
+        <div>
+          <h4 className="font-poppins font-semibold text-secondary text-sm">{market.label}</h4>
+          <p className="text-[11px] text-neutral-400">Overrides the distance-band rate above whenever a trip touches one of its towns</p>
+        </div>
+      </div>
+
+      <div className="p-5 space-y-6">
+        <div>
+          <label className="form-label">Home towns</label>
+          <input
+            type="text" value={market.cities.join(", ")} onChange={(e) => setCities(e.target.value)}
+            className="form-input text-sm" placeholder="e.g. Sampla, Rohtak, Jhajjar"
+          />
+          <p className="text-[11px] text-neutral-400 mt-1">Comma-separated. Matched against pickup/drop address text — a trip within the SAME town uses the local rate below; different towns look up the fixed-route list.</p>
+        </div>
+
+        <div>
+          <p className="form-label !mb-2">Local rate (same town, both ends)</p>
+          <div className="overflow-x-auto">
+            <table className="data-table text-sm">
+              <thead><tr><th>Truck</th><th>Base Fare</th><th>Base KM</th><th>Per KM beyond</th><th>Waiting/min</th></tr></thead>
+              <tbody>
+                {LOCAL_RATE_TRUCK_TYPES.map((type) => {
+                  const rate = market.localRates[type] || { baseFare: 0, baseKm: 5, perKm: 0, waitingPerMin: 0 };
+                  return (
+                    <tr key={type}>
+                      <td className="font-medium text-neutral-700 whitespace-nowrap">{TRUCK_LABEL[type] || type}</td>
+                      <td><NumberField prefix="₹" value={rate.baseFare} onChange={(v) => setLocalRate(type, "baseFare", v)} /></td>
+                      <td><NumberField suffix="km" value={rate.baseKm} onChange={(v) => setLocalRate(type, "baseKm", v)} /></td>
+                      <td><NumberField prefix="₹" value={rate.perKm} onChange={(v) => setLocalRate(type, "perKm", v)} /></td>
+                      <td><NumberField prefix="₹" value={rate.waitingPerMin} onChange={(v) => setLocalRate(type, "waitingPerMin", v)} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-3 max-w-xs">
+            <NumberField label="Free waiting (minutes)" suffix="min" value={market.freeWaitMin} onChange={(v) => setField("freeWaitMin", v)} />
+            <p className="text-[11px] text-neutral-400 mt-1">Informational — waiting charges aren't metered/billed automatically yet.</p>
+          </div>
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between !mb-2">
+            <p className="form-label !mb-0">Fixed routes (two different towns — flat price wins over the formula)</p>
+            <button onClick={addRoute} className="btn-secondary !py-1.5 !px-3 text-xs"><Plus size={13} />Add Route</button>
+          </div>
+          <div className="space-y-3">
+            {market.fixedRoutes.map((route, i) => (
+              <div key={i} className="border border-neutral-100 rounded-xl p-3">
+                <div className="flex items-center gap-2 mb-3">
+                  <input
+                    type="text" value={route.towns[0] || ""} placeholder="From"
+                    onChange={(e) => setRoute(i, { ...route, towns: [e.target.value, route.towns[1] || ""] })}
+                    className="form-input !py-1.5 text-sm flex-1"
+                  />
+                  <span className="text-neutral-300">→</span>
+                  <input
+                    type="text" value={route.towns[1] || ""} placeholder="To"
+                    onChange={(e) => setRoute(i, { ...route, towns: [route.towns[0] || "", e.target.value] })}
+                    className="form-input !py-1.5 text-sm flex-1"
+                  />
+                  <div className="w-28 flex-shrink-0">
+                    <NumberField suffix="km" value={route.distanceKm} onChange={(v) => setRoute(i, { ...route, distanceKm: v })} />
+                  </div>
+                  <button onClick={() => removeRoute(i)} className="p-2 text-danger hover:bg-red-50 rounded-lg flex-shrink-0"><Trash2 size={14} /></button>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  {FIXED_ROUTE_TRUCK_TYPES.map((type) => (
+                    <NumberField
+                      key={type} label={TRUCK_LABEL[type] || type} prefix="₹"
+                      value={route.prices?.[type] ?? 0}
+                      onChange={(v) => setRoute(i, { ...route, prices: { ...route.prices, [type]: v } })}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+            {market.fixedRoutes.length === 0 && <p className="text-xs text-neutral-400 text-center py-4">No fixed routes configured yet.</p>}
+          </div>
+        </div>
+
+        <div>
+          <p className="form-label !mb-2">Outstation rate per KM (one side — no fixed route applies)</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {OUTSTATION_TRUCK_TYPES.map((type) => (
+              <NumberField
+                key={type} label={TRUCK_LABEL[type] || type} prefix="₹"
+                value={market.outstationRatePerKm[type] ?? 0}
+                onChange={(v) => setOutstationRate(type, v)}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="max-w-xs">
+          <NumberField
+            label="Night charge (11 PM – 5 AM)" suffix="%"
+            value={Math.round(Number(market.nightChargePct) * 100)}
+            onChange={(v) => setField("nightChargePct", Math.max(0, v) / 100)}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // The old broad small/medium/large buckets still exist for one narrower purpose: the per-hour
 // waiting/halting-overage rate and platform fee — every one of the 8 new specific truck types
 // resolves down to whichever of these 3 it's closest in size to (see gadidosti-backend's
@@ -76,6 +253,7 @@ const DEFAULT_CONFIG = {
   vehiclePricing: DEFAULT_VEHICLE_PRICING,
   regionRates: DEFAULT_REGION_RATES,
   regionZones: DEFAULT_REGION_ZONES,
+  localMarkets: DEFAULT_LOCAL_MARKETS,
   intraCity: { small: { ...DEFAULT_BUCKET }, medium: { ...DEFAULT_BUCKET }, large: { ...DEFAULT_BUCKET } },
   interCity: { baseRatePerKm: 0, fuelSurcharge: 0, tollHandling: "actual", tollFixedAmount: 0 },
   partTruck: {},
@@ -320,6 +498,23 @@ export default function Pricing() {
             guwahatiSide: remote.regionZones?.guwahatiSide?.length ? remote.regionZones.guwahatiSide : DEFAULT_REGION_ZONES.guwahatiSide,
             kerala: remote.regionZones?.kerala?.length ? remote.regionZones.kerala : DEFAULT_REGION_ZONES.kerala,
           },
+          localMarkets: {
+            [LOCAL_MARKET_KEY]: {
+              ...DEFAULT_LOCAL_MARKETS[LOCAL_MARKET_KEY],
+              ...(remote.localMarkets?.[LOCAL_MARKET_KEY] || {}),
+              localRates: {
+                ...DEFAULT_LOCAL_MARKETS[LOCAL_MARKET_KEY].localRates,
+                ...(remote.localMarkets?.[LOCAL_MARKET_KEY]?.localRates || {}),
+              },
+              fixedRoutes: remote.localMarkets?.[LOCAL_MARKET_KEY]?.fixedRoutes?.length
+                ? remote.localMarkets[LOCAL_MARKET_KEY].fixedRoutes
+                : DEFAULT_LOCAL_MARKETS[LOCAL_MARKET_KEY].fixedRoutes,
+              outstationRatePerKm: {
+                ...DEFAULT_LOCAL_MARKETS[LOCAL_MARKET_KEY].outstationRatePerKm,
+                ...(remote.localMarkets?.[LOCAL_MARKET_KEY]?.outstationRatePerKm || {}),
+              },
+            },
+          },
           intraCity: {
             small: { ...DEFAULT_BUCKET, ...(remote.intraCity?.small || {}) },
             medium: { ...DEFAULT_BUCKET, ...(remote.intraCity?.medium || {}) },
@@ -381,6 +576,10 @@ export default function Pricing() {
 
   const updateRegionZoneStates = (zoneKey, states) => {
     setConfig((current) => ({ ...current, regionZones: { ...current.regionZones, [zoneKey]: states } }));
+  };
+
+  const updateLocalMarket = (next) => {
+    setConfig((current) => ({ ...current, localMarkets: { ...current.localMarkets, [LOCAL_MARKET_KEY]: next } }));
   };
 
   const updateBucket = (bucket, next) => {
@@ -501,6 +700,17 @@ export default function Pricing() {
         <div className="flex justify-end pt-5 mt-5 border-t border-neutral-100">
           <button onClick={() => save("regionPricing")} disabled={savingSection === "regionPricing"} className="btn-primary">
             {savingSection === "regionPricing" ? <><Spinner />Saving...</> : <><Save size={15} />Save Changes</>}
+          </button>
+        </div>
+      </SectionShell>
+
+      {/* Local Market Rate Cards — named towns get their own local/fixed-route/outstation rates,
+          overriding both Vehicle Pricing and Regional Pricing above whenever they apply. */}
+      <SectionShell icon={Building2} title="Local Market Rate Cards" subtitle="A named town's own rate card — a same-town trip, a specific route between two towns, or anywhere outstation from one of them, each priced independently of the national rate card above.">
+        <LocalMarketPricingCard market={config.localMarkets[LOCAL_MARKET_KEY]} onChange={updateLocalMarket} />
+        <div className="flex justify-end pt-5 mt-5 border-t border-neutral-100">
+          <button onClick={() => save("localMarkets")} disabled={savingSection === "localMarkets"} className="btn-primary">
+            {savingSection === "localMarkets" ? <><Spinner />Saving...</> : <><Save size={15} />Save Changes</>}
           </button>
         </div>
       </SectionShell>
