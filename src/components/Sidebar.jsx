@@ -2,7 +2,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, ClipboardList, Users, Building2, Truck,
   CarFront, IndianRupee, AlertTriangle, Flag, ShieldCheck, BarChart3,
-  Settings, Radar, Receipt, MessageCircle, CalendarClock, FileText, MapPinned, Send, Mail, Wrench,
+  Settings, Radar, Receipt, MessageCircle, CalendarClock, FileText, MapPinned, Send, Mail, Wrench, Search,
 } from 'lucide-react';
 import { hasPageAccess } from '../utils/permissions';
 
@@ -23,6 +23,7 @@ const sections = [
       { path: '/monthly-hiring', label: 'Monthly Hiring', subLabel: 'Enquiries & listings', icon: CalendarClock, pageKey: 'monthly_hiring' },
       { path: '/enquiries', label: 'Enquiries', subLabel: 'Contact form submissions', icon: Mail, pageKey: 'enquiries' },
       { path: '/mechanics', label: 'Mechanics', subLabel: 'Find repair workshops', icon: Wrench, pageKey: 'mechanics' },
+      { path: '/logistics-discovery', label: 'Logistics Discovery', subLabel: 'Transport brokers & logistics cos.', icon: Search, pageKey: 'logistics_discovery' },
     ],
   },
   {

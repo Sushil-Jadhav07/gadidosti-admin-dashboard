@@ -10,6 +10,7 @@ export const PAGE_KEYS = [
   { key: 'monthly_hiring', label: 'Monthly Hiring' },
   { key: 'enquiries', label: 'Enquiries' },
   { key: 'mechanics', label: 'Mechanics' },
+  { key: 'logistics_discovery', label: 'Logistics Discovery' },
   { key: 'users', label: 'Users' },
   { key: 'brokers', label: 'Brokers' },
   { key: 'pricing', label: 'Pricing' },
