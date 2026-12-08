@@ -1,8 +1,7 @@
-import { useRef, useState } from 'react';
-import { useJsApiLoader, Autocomplete } from '@react-google-maps/api';
-import { Wrench, Search, MapPin, Phone, Star, Clock, Navigation2, AlertTriangle } from 'lucide-react';
+import { useState } from 'react';
+import { Wrench, Search, MapPin, Phone, Star, Clock, Navigation2, AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { api, getToken } from '../services/api';
-import { GOOGLE_MAPS_SCRIPT_ID, GOOGLE_MAPS_LIBRARIES } from '../lib/googleMaps';
+import PlacesAutocompleteInput from '../components/PlacesAutocompleteInput';
 
 // Keys match the backend's exact category whitelist (gadidosti-backend's
 // src/constants/mechanicCategories.js) — free text is never sent.
@@ -65,9 +64,6 @@ function MechanicCard({ mechanic }) {
 }
 
 export default function Mechanics() {
-  const { isLoaded } = useJsApiLoader({ id: GOOGLE_MAPS_SCRIPT_ID, googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY, libraries: GOOGLE_MAPS_LIBRARIES });
-  const autocompleteRef = useRef(null);
-
   const [address, setAddress] = useState('');
   const [coords, setCoords] = useState(null);
   const [category, setCategory] = useState('truck_repair');
@@ -75,14 +71,8 @@ export default function Mechanics() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
-
-  const onPlaceChanged = () => {
-    const place = autocompleteRef.current?.getPlace();
-    const location = place?.geometry?.location;
-    if (!location) return;
-    setCoords({ lat: location.lat(), lng: location.lng() });
-    setAddress(place.formatted_address || place.name || '');
-  };
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
 
   const search = async (overrideCategory = category, overrideRadius = radiusKm) => {
     if (!coords) {
@@ -101,6 +91,7 @@ export default function Mechanics() {
       const response = await api.get(`/api/mechanics/nearby?${query.toString()}`, getToken());
       if (response.success) {
         setResult(response.data);
+        setCurrentPage(1);
       } else {
         setError(response.message || 'Could not search for mechanics right now.');
       }
@@ -135,19 +126,13 @@ export default function Mechanics() {
           <p className="text-sm font-semibold text-secondary">Search by address</p>
         </div>
 
-        {isLoaded ? (
-          <Autocomplete onLoad={(a) => { autocompleteRef.current = a; }} onPlaceChanged={onPlaceChanged}>
-            <input
-              type="text"
-              value={address}
-              onChange={(e) => { setAddress(e.target.value); setCoords(null); }}
-              placeholder="Type an address and pick a suggestion..."
-              className="form-input"
-            />
-          </Autocomplete>
-        ) : (
-          <input disabled placeholder="Loading Google Maps..." className="form-input opacity-50" />
-        )}
+        <PlacesAutocompleteInput
+          value={address}
+          onChange={(v) => { setAddress(v); setCoords(null); }}
+          onPlaceSelect={({ address: addr, lat, lng }) => { setAddress(addr); setCoords({ lat, lng }); }}
+          placeholder="Type an address and pick a suggestion..."
+          className="form-input"
+        />
 
         <div className="mt-4 flex flex-wrap gap-1.5">
           {CATEGORIES.map((c) => (
@@ -216,12 +201,70 @@ export default function Mechanics() {
               No mechanics found within {result.radiusKm} km. Try a wider radius or a different category.
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-              {result.mechanics.map((m) => <MechanicCard key={m.placeId} mechanic={m} />)}
-            </div>
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                {result.mechanics
+                  .slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
+                  .map((m) => <MechanicCard key={m.placeId} mechanic={m} />)}
+              </div>
+              <Pagination
+                currentPage={currentPage}
+                totalItems={result.mechanics.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+              />
+            </>
           )}
         </>
       )}
+    </div>
+  );
+}
+
+// Shared by Mechanics and Logistics Discovery's result grids — same windowed page-button
+// style used in Bookings.jsx/Invoices.jsx, factored out since both of these pages paginate
+// a plain in-memory results array (no server-side paging for either endpoint yet).
+export function Pagination({ currentPage, totalItems, itemsPerPage, onPageChange }) {
+  const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
+  if (totalPages <= 1) return null;
+
+  const maxButtons = 5;
+  let start = Math.max(1, currentPage - Math.floor(maxButtons / 2));
+  let end = Math.min(totalPages, start + maxButtons - 1);
+  start = Math.max(1, end - maxButtons + 1);
+  const pageNumbers = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+
+  return (
+    <div className="flex items-center justify-between px-1">
+      <p className="text-sm text-neutral-500">Showing {startIndex + 1} to {Math.min(startIndex + itemsPerPage, totalItems)} of {totalItems} entries</p>
+      <div className="flex items-center gap-1">
+        <button
+          onClick={() => onPageChange(Math.max(1, currentPage - 1))}
+          disabled={currentPage === 1}
+          className="w-8 h-8 flex items-center justify-center rounded-lg border border-neutral-200 hover:bg-neutral-50 disabled:opacity-40 transition-colors"
+        >
+          <ChevronLeft size={16} />
+        </button>
+        {pageNumbers.map((n) => (
+          <button
+            key={n}
+            onClick={() => onPageChange(n)}
+            className={`w-8 h-8 flex items-center justify-center rounded-lg text-sm font-medium transition-colors ${
+              currentPage === n ? 'bg-primary text-white' : 'text-neutral-600 hover:bg-neutral-50 border border-neutral-200'
+            }`}
+          >
+            {n}
+          </button>
+        ))}
+        <button
+          onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
+          disabled={currentPage === totalPages}
+          className="w-8 h-8 flex items-center justify-center rounded-lg border border-neutral-200 hover:bg-neutral-50 disabled:opacity-40 transition-colors"
+        >
+          <ChevronRight size={16} />
+        </button>
+      </div>
     </div>
   );
 }

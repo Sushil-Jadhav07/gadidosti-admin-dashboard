@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
-import { useJsApiLoader, Autocomplete } from '@react-google-maps/api';
-import { Search, MapPin, Phone, Globe, Star, Building2, AlertTriangle, LocateFixed } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Search, MapPin, Phone, Globe, Star, Building2, AlertTriangle, LocateFixed, ChevronDown } from 'lucide-react';
 import { api, getToken } from '../services/api';
-import { GOOGLE_MAPS_SCRIPT_ID, GOOGLE_MAPS_LIBRARIES } from '../lib/googleMaps';
+import PlacesAutocompleteInput from '../components/PlacesAutocompleteInput';
+import { Pagination } from './Mechanics';
 
 // Keys match the backend's exact category whitelist (gadidosti-backend's
 // src/constants/logisticsCategories.js) — free text is never sent, only these keys (or
@@ -13,6 +13,53 @@ const CATEGORIES = [
   { key: 'logistics_company', label: 'Logistics Companies' },
 ];
 const CATEGORY_LABELS = { goods_transport_broker: 'Goods Transport Broker', logistics_company: 'Logistics Company' };
+
+// Custom div-based dropdown — a native <select>'s <option> list is styled entirely by the
+// browser/OS (the blue-highlighted row on Chrome/Windows) and CSS can't touch it, so the
+// only way to get a themed list is to build the list ourselves.
+function CategorySelect({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef(null);
+  const selected = CATEGORIES.find((c) => c.key === value) || CATEGORIES[0];
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  return (
+    <div ref={wrapperRef} className="relative min-w-[180px]">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="form-select pr-8 w-full text-left"
+      >
+        {selected.label}
+      </button>
+      <ChevronDown size={14} className={`absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none transition-transform ${open ? 'rotate-180' : ''}`} />
+
+      {open && (
+        <div className="absolute z-50 left-0 right-0 mt-2 bg-white rounded-xl shadow-dropdown border border-neutral-100 overflow-hidden">
+          {CATEGORIES.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              onClick={() => { onChange(c.key); setOpen(false); }}
+              className={`w-full px-4 py-2.5 text-left text-sm font-medium transition-colors ${
+                c.key === value ? 'bg-primary text-white' : 'text-neutral-600 hover:bg-neutral-50'
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function ResultCard({ item }) {
   const { name, category, address, phone, internationalPhone, phoneAvailable, websiteUrl, mapsUrl, rating, reviewCount, openNow, businessStatus, distanceKm } = item;
@@ -70,12 +117,9 @@ function ResultCard({ item }) {
 }
 
 export default function LogisticsDiscovery() {
-  const { isLoaded } = useJsApiLoader({ id: GOOGLE_MAPS_SCRIPT_ID, googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY, libraries: GOOGLE_MAPS_LIBRARIES });
-  const autocompleteRef = useRef(null);
-
   // City mode is the default — same reasoning as the admin's Mechanics page being address-
-  // driven: an admin works from a desk. "Near address" uses the same Places Autocomplete input
-  // as Mechanics, for a location-mode search instead of typing a bare city name.
+  // driven: an admin works from a desk. "Near address" uses the same custom Places Autocomplete
+  // input as Mechanics, for a location-mode search instead of typing a bare city name.
   const [mode, setMode] = useState('city');
   const [city, setCity] = useState('');
   const [address, setAddress] = useState('');
@@ -85,14 +129,8 @@ export default function LogisticsDiscovery() {
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [searched, setSearched] = useState(false);
-
-  const onPlaceChanged = () => {
-    const place = autocompleteRef.current?.getPlace();
-    const location = place?.geometry?.location;
-    if (!location) return;
-    setCoords({ lat: location.lat(), lng: location.lng() });
-    setAddress(place.formatted_address || place.name || '');
-  };
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
 
   const search = async () => {
     if (mode === 'city' && !city.trim()) {
@@ -119,6 +157,7 @@ export default function LogisticsDiscovery() {
       const response = await api.get(`/api/logistics/nearby?${query.toString()}`, getToken());
       if (response.success) {
         setResult(response.data);
+        setCurrentPage(1);
       } else {
         setError(response.message || 'Could not search right now.');
       }
@@ -158,7 +197,7 @@ export default function LogisticsDiscovery() {
           ))}
         </div>
 
-        <div className="mt-3 flex flex-col sm:flex-row gap-2">
+        <div className="mt-3">
           {mode === 'city' ? (
             <input
               type="text"
@@ -166,28 +205,20 @@ export default function LogisticsDiscovery() {
               onChange={(e) => setCity(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && search()}
               placeholder="e.g. Nagpur"
-              className="form-input flex-1"
+              className="form-input w-full"
             />
-          ) : isLoaded ? (
-            <Autocomplete onLoad={(a) => { autocompleteRef.current = a; }} onPlaceChanged={onPlaceChanged}>
-              <input
-                type="text"
-                value={address}
-                onChange={(e) => { setAddress(e.target.value); setCoords(null); }}
-                placeholder="Type an address and pick a suggestion..."
-                className="form-input flex-1"
-              />
-            </Autocomplete>
           ) : (
-            <input disabled placeholder="Loading Google Maps..." className="form-input flex-1 opacity-50" />
+            <PlacesAutocompleteInput
+              value={address}
+              onChange={(v) => { setAddress(v); setCoords(null); }}
+              onPlaceSelect={({ address: addr, lat, lng }) => { setAddress(addr); setCoords({ lat, lng }); }}
+              placeholder="Type an address and pick a suggestion..."
+              className="form-input w-full"
+            />
           )}
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="form-input sm:w-auto"
-          >
-            {CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-          </select>
+        </div>
+        <div className="mt-2 flex flex-col sm:flex-row gap-2">
+          <CategorySelect value={category} onChange={setCategory} />
           <button
             onClick={search}
             disabled={loading}
@@ -229,9 +260,19 @@ export default function LogisticsDiscovery() {
           {result.results.length === 0 ? (
             <div className="card p-10 text-center text-neutral-400">No results found. Try a different city, address or category.</div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-              {result.results.map((item) => <ResultCard key={item.placeId} item={item} />)}
-            </div>
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                {result.results
+                  .slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
+                  .map((item) => <ResultCard key={item.placeId} item={item} />)}
+              </div>
+              <Pagination
+                currentPage={currentPage}
+                totalItems={result.results.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+              />
+            </>
           )}
         </>
       )}
