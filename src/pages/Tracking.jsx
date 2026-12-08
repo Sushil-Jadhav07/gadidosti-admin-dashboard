@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Eye, ChevronLeft, ChevronRight, List, Map as MapIcon, Gauge, History } from 'lucide-react';
+import { Search, Eye, ChevronLeft, ChevronRight, List, Map as MapIcon, Gauge, History, Lock } from 'lucide-react';
 import Badge from '../components/Badge';
 import MapView from '../components/MapView';
 import { api, getToken } from '../services/api';
@@ -22,6 +22,11 @@ function formatDateTime(value) {
 function formatSpeed(value) {
   if (value == null || value === '') return '—';
   return Math.round(Number(value));
+}
+
+function formatKm(value) {
+  if (value == null) return '—';
+  return `${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 1 })} km`;
 }
 
 export default function Tracking() {
@@ -65,6 +70,7 @@ export default function Tracking() {
     d.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     d.deviceImei?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     d.truckRegistration?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    d.driver?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     statusLabel(d.status).toLowerCase().includes(searchTerm.toLowerCase())
   );
 
@@ -78,7 +84,7 @@ export default function Tracking() {
       id: d.deviceImei,
       position: { lat: Number(d.latitude), lng: Number(d.longitude) },
       iconUrl: buildTruckIcon(d.course),
-      title: d.source === 'cached' ? `${d.name} (last seen)` : d.name,
+      title: [d.source === 'cached' ? `${d.name} (last seen)` : d.name, d.address].filter(Boolean).join(' — '),
     }));
 
   const openDevice = (device) => navigate(`/tracking/${device.deviceImei}`);
@@ -148,24 +154,39 @@ export default function Tracking() {
                   <th>Name</th>
                   <th>IMEI</th>
                   <th>Linked Truck</th>
+                  <th>Driver</th>
                   <th>Status</th>
                   <th>Speed</th>
                   <th>Ignition</th>
+                  <th>Today's KM</th>
                   <th>Last Update</th>
                   <th className="text-center">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {paginated.length === 0 ? (
-                  <tr><td colSpan={8} className="text-center py-12 text-neutral-400">No devices found.</td></tr>
+                  <tr><td colSpan={10} className="text-center py-12 text-neutral-400">No devices found.</td></tr>
                 ) : paginated.map((device) => (
                   <tr key={device.deviceImei}>
-                    <td className="font-medium text-neutral-800">{device.name || '—'}</td>
+                    <td className="font-medium text-neutral-800">
+                      {device.name || '—'}
+                      {device.immobilized && (
+                        <span title="Immobilized" className="inline-flex items-center gap-0.5 ml-1.5 text-[10px] font-semibold text-danger bg-danger/10 rounded px-1 py-0.5 align-middle">
+                          <Lock size={10} /> Immobilized
+                        </span>
+                      )}
+                    </td>
                     <td className="whitespace-nowrap font-mono text-xs text-neutral-500">{device.deviceImei}</td>
                     <td className="whitespace-nowrap">{device.truckRegistration || <span className="text-neutral-300">Not linked</span>}</td>
+                    <td className="whitespace-nowrap">
+                      {device.driver?.name
+                        ? <span title={device.driver.phone || ''}>{device.driver.name}</span>
+                        : <span className="text-neutral-300">—</span>}
+                    </td>
                     <td><Badge status={statusLabel(device.status)} /></td>
                     <td className="whitespace-nowrap flex items-center gap-1"><Gauge size={13} className="text-neutral-400" />{formatSpeed(device.speed)} km/hr</td>
                     <td>{device.ignition === true ? 'On' : device.ignition === false ? 'Off' : '—'}</td>
+                    <td className="whitespace-nowrap text-neutral-500">{formatKm(device.todayKm)}</td>
                     <td className="whitespace-nowrap text-neutral-500">
                       {formatDateTime(device.lastUpdate)}
                       {device.source === 'cached' && <span className="block text-[10px] text-amber-600 font-semibold">last seen</span>}

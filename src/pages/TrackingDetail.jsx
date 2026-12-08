@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, History, Gauge, Compass, Fuel, BatteryFull, Truck, Link2, Unlink } from 'lucide-react';
+import { ArrowLeft, History, Gauge, Compass, Fuel, BatteryFull, Truck, Link2, Unlink, MapPin, User, Lock } from 'lucide-react';
 import Badge from '../components/Badge';
 import MapView from '../components/MapView';
 import Toast from '../components/Toast';
@@ -44,6 +44,14 @@ function formatYesNo(value) {
 function formatSpeed(value) {
   if (value == null || value === '') return '—';
   return `${Math.round(Number(value))} km/hr`;
+}
+
+// GadiDost's own computed fields (odometer, todayKm) are already plain km, unlike the raw
+// vendor fields above (totalDistance etc., which are in meters — see formatKm) — kept separate
+// so the two never get double-converted by mistake.
+function formatKmValue(value) {
+  if (value == null) return '—';
+  return `${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 1 })} km`;
 }
 
 // Compact grid of small tiles instead of tall stacked key/value rows — the same data used to
@@ -324,6 +332,42 @@ export default function TrackingDetail() {
                   ? 'Not linked to any truck yet — enter its registration number above.'
                   : 'Not linked to any truck yet.'}
             </p>
+          </div>
+
+          {/* GadiDost-computed fields — address (reverse-geocoded, cached server-side), driver
+              (from the linked truck), today's distance and lifetime odometer (from our own
+              gps_position_history, not the raw vendor fields in the grid below), fuel % (only
+              ever populated if a fuel sensor is actually fitted — most devices show "—"), and
+              whether the engine is currently immobilized (always "No" until a real vendor
+              relay/command integration exists — see the Immobilize API's own note). */}
+          <div className="card p-4">
+            <p className="text-xs font-semibold text-neutral-400 uppercase tracking-wide mb-3">Fleet Data</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+              <div className="bg-neutral-50 rounded-lg px-3 py-2 col-span-2">
+                <p className="text-[10px] text-neutral-400 leading-none flex items-center gap-1"><MapPin size={10} /> Address</p>
+                <p className="text-sm font-medium text-secondary mt-1.5 truncate" title={device.address || ''}>{device.address || '—'}</p>
+              </div>
+              <div className="bg-neutral-50 rounded-lg px-3 py-2">
+                <p className="text-[10px] text-neutral-400 leading-none flex items-center gap-1"><User size={10} /> Driver</p>
+                <p className="text-sm font-medium text-secondary mt-1.5 truncate" title={device.driver?.phone || ''}>{device.driver?.name || '—'}</p>
+              </div>
+              <div className="bg-neutral-50 rounded-lg px-3 py-2">
+                <p className="text-[10px] text-neutral-400 leading-none flex items-center gap-1"><Lock size={10} /> Immobilized</p>
+                <p className={`text-sm font-medium mt-1.5 ${device.immobilized ? 'text-danger' : 'text-secondary'}`}>{device.immobilized ? 'Yes' : 'No'}</p>
+              </div>
+              <div className="bg-neutral-50 rounded-lg px-3 py-2">
+                <p className="text-[10px] text-neutral-400 leading-none">Today's Distance</p>
+                <p className="text-sm font-medium text-secondary mt-1.5">{formatKmValue(device.todayKm)}</p>
+              </div>
+              <div className="bg-neutral-50 rounded-lg px-3 py-2">
+                <p className="text-[10px] text-neutral-400 leading-none">Odometer</p>
+                <p className="text-sm font-medium text-secondary mt-1.5">{formatKmValue(device.odometer)}</p>
+              </div>
+              <div className="bg-neutral-50 rounded-lg px-3 py-2">
+                <p className="text-[10px] text-neutral-400 leading-none">Fuel Level</p>
+                <p className="text-sm font-medium text-secondary mt-1.5">{device.fuelPct != null ? `${device.fuelPct}%` : '—'}</p>
+              </div>
+            </div>
           </div>
 
           {/* Map — full width, modest height, so it doesn't push the details far down the page */}
