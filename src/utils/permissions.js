@@ -21,6 +21,10 @@ export const PAGE_KEYS = [
   { key: 'analytics', label: 'Analytics' },
   { key: 'settings', label: 'Settings' },
   { key: 'legal_pages', label: 'Legal Pages' },
+  // Not an actual page/route — a plain permission flag gating who receives WhatsApp "Talk to
+  // Support" notifications (see gadidosti-backend's whatsappBookingBot.js). Checking it grants
+  // no navigation, just adds this staff account to that notification's recipient list.
+  { key: 'support', label: 'WhatsApp Support Requests' },
 ];
 
 // admin = always full access (superadmin, never checked). staff/gps_owner = only what's been
