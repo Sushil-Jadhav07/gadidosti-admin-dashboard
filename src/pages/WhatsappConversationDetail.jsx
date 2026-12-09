@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, MessageSquare, Bot, User, Headset, Send } from 'lucide-react';
+import { io } from 'socket.io-client';
+import { ArrowLeft, MessageSquare, Bot, User, Headset, Send, Hand, Unlock } from 'lucide-react';
 import Avatar from '../components/Avatar';
-import { api, getToken } from '../services/api';
+import { api, getToken, getStoredAuth } from '../services/api';
 
-const POLL_INTERVAL_MS = 15000;
+const BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 function formatTime(value) {
   const date = new Date(value);
@@ -41,36 +42,63 @@ function MessageExtras({ message }) {
 export default function WhatsappConversationDetail() {
   const { phone } = useParams();
   const navigate = useNavigate();
+  const currentUserId = getStoredAuth()?.user?.id;
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
+  const [handledByAdmin, setHandledByAdmin] = useState(false);
+  const [handledByUserId, setHandledByUserId] = useState(null);
+  const [handledByName, setHandledByName] = useState(null);
+  const [takeoverBusy, setTakeoverBusy] = useState(false);
   const bottomRef = useRef(null);
+  const socketRef = useRef(null);
 
-  const fetchConversation = useCallback(async ({ silent } = {}) => {
-    if (!silent) { setLoading(true); setError(''); }
+  const fetchConversation = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
       const res = await api.get(`/api/admin/whatsapp/conversations/${phone}`, getToken());
       if (res.success) {
         setMessages(res.data.messages || []);
+        setHandledByAdmin(!!res.data.handledByAdmin);
+        setHandledByUserId(res.data.handledByUserId || null);
+        setHandledByName(res.data.handledByName || null);
         setError('');
-      } else if (!silent) {
+      } else {
         setError(res.message || 'Conversation not found');
       }
     } catch {
-      if (!silent) setError('Network error — could not load this conversation');
+      setError('Network error — could not load this conversation');
     } finally {
-      if (!silent) setLoading(false);
+      setLoading(false);
     }
   }, [phone]);
 
+  // Initial load over REST, live updates over the same socket connection ChatWindow.jsx already
+  // uses — no polling once connected; a message or a takeover change pushes straight in.
   useEffect(() => {
     fetchConversation();
-    const interval = setInterval(() => fetchConversation({ silent: true }), POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [fetchConversation]);
+
+    const token = getToken();
+    const socket = io(BASE, { auth: { token }, transports: ['websocket', 'polling'] });
+    socketRef.current = socket;
+
+    socket.on('whatsapp-message', ({ phone: msgPhone, message }) => {
+      if (msgPhone !== phone || !message) return;
+      setMessages((current) => (current.some((m) => m.id === message.id) ? current : [...current, message]));
+    });
+    socket.on('whatsapp-takeover-changed', ({ phone: changedPhone, handledByAdmin: next, handledByUserId: nextUserId }) => {
+      if (changedPhone !== phone) return;
+      setHandledByAdmin(next);
+      setHandledByUserId(nextUserId);
+      if (!next) setHandledByName(null); // released — re-fetch would show null anyway, avoid a stale name lingering
+    });
+
+    return () => socket.disconnect();
+  }, [phone, fetchConversation]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -86,7 +114,10 @@ export default function WhatsappConversationDetail() {
       const res = await api.post(`/api/admin/whatsapp/conversations/${phone}/messages`, { body }, getToken());
       if (!res.success) throw new Error(res.message || 'Failed to send message');
       setDraft('');
-      await fetchConversation({ silent: true });
+      // Sending auto-takes-over server-side — reflect that immediately rather than waiting on
+      // the socket round-trip, which fires a moment later anyway.
+      setHandledByAdmin(true);
+      setHandledByUserId(currentUserId);
     } catch (err) {
       setSendError(err.message || 'Failed to send message — the customer may be outside the 24-hour reply window.');
     } finally {
@@ -94,19 +125,61 @@ export default function WhatsappConversationDetail() {
     }
   };
 
+  const handleTakeOver = async () => {
+    setTakeoverBusy(true);
+    try {
+      const res = await api.post(`/api/admin/whatsapp/conversations/${phone}/takeover`, {}, getToken());
+      if (res.success) { setHandledByAdmin(true); setHandledByUserId(currentUserId); }
+    } finally {
+      setTakeoverBusy(false);
+    }
+  };
+
+  const handleRelease = async () => {
+    setTakeoverBusy(true);
+    try {
+      const res = await api.post(`/api/admin/whatsapp/conversations/${phone}/release`, {}, getToken());
+      if (res.success) { setHandledByAdmin(false); setHandledByUserId(null); setHandledByName(null); }
+    } finally {
+      setTakeoverBusy(false);
+    }
+  };
+
+  const isHandledByMe = handledByAdmin && handledByUserId === currentUserId;
+
   return (
     <div className="space-y-4 animate-fade-in">
       <button onClick={() => navigate('/whatsapp')} className="flex items-center gap-1.5 text-sm text-neutral-500 hover:text-secondary transition-colors">
         <ArrowLeft size={15} /> Back to WhatsApp
       </button>
 
-      <div className="flex items-center gap-3">
-        <Avatar name={phone} size={44} />
-        <div>
-          <h1 className="text-xl font-poppins font-bold text-secondary font-mono">{phone}</h1>
-          <p className="text-xs text-neutral-400">Full WhatsApp message history — reply below as support</p>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-3">
+          <Avatar name={phone} size={44} />
+          <div>
+            <h1 className="text-xl font-poppins font-bold text-secondary font-mono">{phone}</h1>
+            <p className="text-xs text-neutral-400">Full WhatsApp message history, live</p>
+          </div>
         </div>
+        {handledByAdmin ? (
+          <button onClick={handleRelease} disabled={takeoverBusy} className="btn-secondary !py-2 text-sm flex items-center gap-1.5 disabled:opacity-50">
+            <Unlock size={14} /> Release to Bot
+          </button>
+        ) : (
+          <button onClick={handleTakeOver} disabled={takeoverBusy} className="btn-primary !py-2 text-sm flex items-center gap-1.5 disabled:opacity-50">
+            <Hand size={14} /> Take Over
+          </button>
+        )}
       </div>
+
+      {handledByAdmin && (
+        <div className="card p-3 text-sm bg-secondary/5 border border-secondary/15 flex items-center gap-2">
+          <Headset size={15} className="text-secondary flex-shrink-0" />
+          <span className="text-secondary">
+            {isHandledByMe ? 'You are' : (handledByName || 'An admin is')} handling this conversation — the bot is paused and won't reply to this customer until released.
+          </span>
+        </div>
+      )}
 
       {error && (
         <div className="card p-4 text-sm text-danger flex items-center gap-2">
@@ -161,7 +234,7 @@ export default function WhatsappConversationDetail() {
             type="text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Reply as support..."
+            placeholder="Reply as support... (sends and takes over automatically)"
             disabled={sending}
             className="form-input !py-2 flex-1"
           />

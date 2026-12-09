@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Eye, MessageSquare } from 'lucide-react';
+import { io } from 'socket.io-client';
+import { Search, Eye, MessageSquare, Headset } from 'lucide-react';
 import { api, getToken } from '../services/api';
 
-const POLL_INTERVAL_MS = 30000;
+const BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+// Live socket events (see below) handle the common case instantly — this is just a fallback in
+// case a connection drops without the browser noticing right away.
+const FALLBACK_POLL_INTERVAL_MS = 60000;
 
 function formatDateTime(value) {
   if (!value) return '—';
@@ -45,8 +49,14 @@ export default function WhatsappConversations() {
 
   useEffect(() => {
     fetchConversations();
-    const interval = setInterval(() => fetchConversations({ silent: true }), POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => fetchConversations({ silent: true }), FALLBACK_POLL_INTERVAL_MS);
+
+    const socket = io(BASE, { auth: { token: getToken() }, transports: ['websocket', 'polling'] });
+    const refresh = () => fetchConversations({ silent: true });
+    socket.on('whatsapp-message', refresh);
+    socket.on('whatsapp-takeover-changed', refresh);
+
+    return () => { clearInterval(interval); socket.disconnect(); };
   }, [fetchConversations]);
 
   const openConversation = (phone) => navigate(`/whatsapp/${phone}`);
@@ -104,7 +114,14 @@ export default function WhatsappConversations() {
                   </td></tr>
                 ) : conversations.map((c) => (
                   <tr key={c.phone}>
-                    <td className="whitespace-nowrap font-mono text-sm text-neutral-700">{c.phone}</td>
+                    <td className="whitespace-nowrap font-mono text-sm text-neutral-700">
+                      {c.phone}
+                      {c.handled_by_admin && (
+                        <span title={c.handled_by_name ? `Being handled by ${c.handled_by_name}` : 'Being handled by an admin'} className="inline-flex items-center gap-0.5 ml-1.5 text-[10px] font-semibold text-secondary bg-secondary/10 rounded px-1 py-0.5 align-middle">
+                          <Headset size={10} /> Live
+                        </span>
+                      )}
+                    </td>
                     <td className="whitespace-nowrap">{c.client_name || <span className="text-neutral-300">Unregistered</span>}</td>
                     <td className="max-w-xs">
                       <span className={c.last_direction === 'outbound' ? 'text-neutral-400' : 'text-neutral-700'}>
