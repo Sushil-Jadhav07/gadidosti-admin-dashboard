@@ -30,6 +30,8 @@ import Tracking from './pages/Tracking';
 import TrackingDetail from './pages/TrackingDetail';
 import Invoices from './pages/Invoices';
 import Chats from './pages/Chats';
+import WhatsappConversations from './pages/WhatsappConversations';
+import WhatsappConversationDetail from './pages/WhatsappConversationDetail';
 import MonthlyHiring from './pages/MonthlyHiring';
 import Enquiries from './pages/Enquiries';
 import Mechanics from './pages/Mechanics';
@@ -231,6 +233,8 @@ export default function App() {
             <Route path="/tracking/:imei"  element={<PageGuard user={user} pageKey="tracking"><TrackingDetail /></PageGuard>} />
             <Route path="/invoices"  element={<PageGuard user={user} pageKey="invoices"><Invoices /></PageGuard>} />
             <Route path="/chats"     element={<PageGuard user={user} pageKey="chats"><Chats /></PageGuard>} />
+            <Route path="/whatsapp"        element={<PageGuard user={user} pageKey="support"><WhatsappConversations /></PageGuard>} />
+            <Route path="/whatsapp/:phone" element={<PageGuard user={user} pageKey="support"><WhatsappConversationDetail /></PageGuard>} />
             <Route path="/monthly-hiring" element={<PageGuard user={user} pageKey="monthly_hiring"><MonthlyHiring /></PageGuard>} />
             <Route path="/enquiries" element={<PageGuard user={user} pageKey="enquiries"><Enquiries /></PageGuard>} />
             <Route path="/mechanics" element={<PageGuard user={user} pageKey="mechanics"><Mechanics /></PageGuard>} />
