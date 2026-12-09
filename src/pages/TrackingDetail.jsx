@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, History, Gauge, Compass, Fuel, BatteryFull, Truck, Link2, Unlink, MapPin, User, Lock } from 'lucide-react';
+import { ArrowLeft, History, Gauge, Compass, Fuel, BatteryFull, Truck, Link2, Unlink, MapPin, User, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
 import Badge from '../components/Badge';
 import MapView from '../components/MapView';
 import Toast from '../components/Toast';
+import Modal from '../components/Modal';
 import { api, getToken, getStoredAuth } from '../services/api';
 import { buildTruckIcon } from '../lib/truckIcon';
 
@@ -169,6 +170,10 @@ export default function TrackingDetail() {
   const [linking, setLinking] = useState(false);
   const [linkError, setLinkError] = useState('');
   const [toast, setToast] = useState(null);
+  // null | 'on' | 'off' — which confirmation dialog (if any) is open. Separate from
+  // `immobilizing` since the dialog can be open while nothing is in flight yet.
+  const [confirmImmobilize, setConfirmImmobilize] = useState(null);
+  const [immobilizing, setImmobilizing] = useState(false);
 
   const fetchDevice = useCallback(async ({ silent } = {}) => {
     if (!silent) setLoading(true);
@@ -233,6 +238,28 @@ export default function TrackingDetail() {
       setLinkError(err.message || 'Failed to unlink device');
     } finally {
       setLinking(false);
+    }
+  };
+
+  // Safety-critical — real engine cut/release on whatever truck this device is on. The backend
+  // tells us plainly whether anything was actually sent (200 "sent") or not (501 if the vendor
+  // command API isn't configured yet, 403 if Roadcast hasn't enabled it for this account, 409/502
+  // for a device with no position / offline) — every case surfaces res.message via the toast
+  // rather than assuming success.
+  const handleImmobilize = async () => {
+    const action = confirmImmobilize;
+    if (!action) return;
+    setImmobilizing(true);
+    try {
+      const res = await api.post(`/api/tracking/devices/${imei}/immobilize`, { action }, getToken());
+      if (!res.success) throw new Error(res.message || 'Immobilize request failed');
+      setToast({ message: res.message || 'Immobilize command sent', type: 'success' });
+      setConfirmImmobilize(null);
+      fetchDevice({ silent: true });
+    } catch (err) {
+      setToast({ message: err.message || 'Immobilize request failed', type: 'error' });
+    } finally {
+      setImmobilizing(false);
     }
   };
 
@@ -338,8 +365,9 @@ export default function TrackingDetail() {
               (from the linked truck), today's distance and lifetime odometer (from our own
               gps_position_history, not the raw vendor fields in the grid below), fuel % (only
               ever populated if a fuel sensor is actually fitted — most devices show "—"), and
-              whether the engine is currently immobilized (always "No" until a real vendor
-              relay/command integration exists — see the Immobilize API's own note). */}
+              whether the engine is currently immobilized, with an Immobilize/Release action —
+              real once the backend's Roadcast v2 integration is configured, otherwise a clear
+              501 surfaced via the toast rather than a false success. */}
           <div className="card p-4">
             <p className="text-xs font-semibold text-neutral-400 uppercase tracking-wide mb-3">Fleet Data</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
@@ -353,7 +381,15 @@ export default function TrackingDetail() {
               </div>
               <div className="bg-neutral-50 rounded-lg px-3 py-2">
                 <p className="text-[10px] text-neutral-400 leading-none flex items-center gap-1"><Lock size={10} /> Immobilized</p>
-                <p className={`text-sm font-medium mt-1.5 ${device.immobilized ? 'text-danger' : 'text-secondary'}`}>{device.immobilized ? 'Yes' : 'No'}</p>
+                <div className="flex items-center justify-between gap-2 mt-1.5">
+                  <p className={`text-sm font-medium ${device.immobilized ? 'text-danger' : 'text-secondary'}`}>{device.immobilized ? 'Yes' : 'No'}</p>
+                  <button
+                    onClick={() => setConfirmImmobilize(device.immobilized ? 'off' : 'on')}
+                    className="text-[11px] font-medium text-primary hover:underline flex-shrink-0"
+                  >
+                    {device.immobilized ? 'Release' : 'Immobilize'}
+                  </button>
+                </div>
               </div>
               <div className="bg-neutral-50 rounded-lg px-3 py-2">
                 <p className="text-[10px] text-neutral-400 leading-none">Today's Distance</p>
@@ -412,6 +448,34 @@ export default function TrackingDetail() {
           <button onClick={() => fetchDevice()} className="text-sm text-primary underline">Retry</button>
         </div>
       )}
+
+      <Modal
+        isOpen={!!confirmImmobilize}
+        onClose={() => setConfirmImmobilize(null)}
+        title={confirmImmobilize === 'on' ? 'Immobilize vehicle' : 'Release vehicle'}
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-neutral-600 flex items-start gap-2">
+            {confirmImmobilize === 'on' ? <ShieldAlert size={16} className="text-danger mt-0.5 flex-shrink-0" /> : <ShieldCheck size={16} className="text-primary mt-0.5 flex-shrink-0" />}
+            <span>
+              {confirmImmobilize === 'on'
+                ? 'This will cut the engine on a real truck. Only do this if you are certain the vehicle is safely stopped.'
+                : 'This will release the engine, allowing the vehicle to be driven again.'}
+            </span>
+          </p>
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setConfirmImmobilize(null)} className="btn-secondary" disabled={immobilizing}>Cancel</button>
+            <button
+              onClick={handleImmobilize}
+              disabled={immobilizing}
+              className={`disabled:opacity-50 ${confirmImmobilize === 'on' ? 'btn-danger' : 'btn-primary'}`}
+            >
+              {immobilizing ? 'Sending...' : confirmImmobilize === 'on' ? 'Immobilize' : 'Release'}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
