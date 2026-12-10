@@ -99,8 +99,9 @@ const FIELD_GROUPS = [
       ['totalDistance', 'Total Distance'],
       ['daily_distance', 'Daily Distance'],
       ['prevOdometer', 'Previous Odometer'],
-      ['latitude', 'Latitude'],
-      ['longitude', 'Longitude'],
+      // Reverse-geocoded address (already computed server-side, same field the Fleet Data card
+      // above shows) instead of raw coordinates — nobody reading this grid wants a lat/lng pair.
+      ['address', 'Location'],
     ],
   },
   {
@@ -174,6 +175,10 @@ export default function TrackingDetail() {
   // `immobilizing` since the dialog can be open while nothing is in flight yet.
   const [confirmImmobilize, setConfirmImmobilize] = useState(null);
   const [immobilizing, setImmobilizing] = useState(false);
+  const [editOdometer, setEditOdometer] = useState(false);
+  const [odometerInput, setOdometerInput] = useState('');
+  const [odometerSaving, setOdometerSaving] = useState(false);
+  const [odometerError, setOdometerError] = useState('');
 
   const fetchDevice = useCallback(async ({ silent } = {}) => {
     if (!silent) setLoading(true);
@@ -260,6 +265,30 @@ export default function TrackingDetail() {
       setToast({ message: err.message || 'Immobilize request failed', type: 'error' });
     } finally {
       setImmobilizing(false);
+    }
+  };
+
+  // The vendor's own odometer reading is sometimes wrong (e.g. after a device swap/reset) — this
+  // sends an admin-corrected absolute value, which the backend stores as an offset on top of
+  // whatever the vendor keeps reporting (see GpsOdometerOverrideModel), not a one-time overwrite.
+  const handleSetOdometer = async () => {
+    const value = Number(odometerInput);
+    if (!odometerInput.trim() || !Number.isFinite(value) || value < 0) {
+      setOdometerError('Enter a valid, non-negative number');
+      return;
+    }
+    setOdometerSaving(true);
+    setOdometerError('');
+    try {
+      const res = await api.patch(`/api/tracking/devices/${imei}/odometer`, { odometer_km: value }, getToken());
+      if (!res.success) throw new Error(res.message || 'Failed to update odometer');
+      setDevice((current) => (current ? { ...current, odometer: res.data?.odometer_km ?? value, odometerOverridden: true } : current));
+      setToast({ message: 'Odometer updated', type: 'success' });
+      setEditOdometer(false);
+    } catch (err) {
+      setOdometerError(err.message || 'Failed to update odometer');
+    } finally {
+      setOdometerSaving(false);
     }
   };
 
@@ -397,11 +426,27 @@ export default function TrackingDetail() {
               </div>
               <div className="bg-neutral-50 rounded-lg px-3 py-2">
                 <p className="text-[10px] text-neutral-400 leading-none">Odometer</p>
-                <p className="text-sm font-medium text-secondary mt-1.5">{formatKmValue(device.odometer)}</p>
+                <div className="flex items-center justify-between gap-2 mt-1.5">
+                  <p className="text-sm font-medium text-secondary truncate" title={device.odometerOverridden ? 'Manually corrected by an admin' : ''}>
+                    {formatKmValue(device.odometer)}{device.odometerOverridden ? ' *' : ''}
+                  </p>
+                  {canLinkTruck && (
+                    <button
+                      onClick={() => { setOdometerInput(device.odometer != null ? String(device.odometer) : ''); setEditOdometer(true); }}
+                      className="text-[11px] font-medium text-primary hover:underline flex-shrink-0"
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="bg-neutral-50 rounded-lg px-3 py-2">
                 <p className="text-[10px] text-neutral-400 leading-none">Fuel Level</p>
                 <p className="text-sm font-medium text-secondary mt-1.5">{device.fuelPct != null ? `${device.fuelPct}%` : '—'}</p>
+              </div>
+              <div className="bg-neutral-50 rounded-lg px-3 py-2">
+                <p className="text-[10px] text-neutral-400 leading-none">Voltage</p>
+                <p className="text-sm font-medium text-secondary mt-1.5">{device.voltage != null ? `${device.voltage.toFixed(1)} V` : '—'}</p>
               </div>
             </div>
           </div>
@@ -448,6 +493,40 @@ export default function TrackingDetail() {
           <button onClick={() => fetchDevice()} className="text-sm text-primary underline">Retry</button>
         </div>
       )}
+
+      <Modal
+        isOpen={editOdometer}
+        onClose={() => { setEditOdometer(false); setOdometerError(''); }}
+        title="Correct odometer"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-neutral-600">
+            Enter the vehicle's real current odometer reading (in km). This is applied as a
+            correction on top of the GPS vendor's own reading — it will stay correct as that
+            reading keeps climbing, it doesn't just overwrite it once.
+          </p>
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 uppercase tracking-wide mb-1.5">Odometer (km)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.1"
+              value={odometerInput}
+              onChange={(e) => setOdometerInput(e.target.value)}
+              className="form-input w-full"
+              autoFocus
+            />
+          </div>
+          {odometerError && <p className="text-xs text-danger">{odometerError}</p>}
+          <div className="flex justify-end gap-2">
+            <button onClick={() => { setEditOdometer(false); setOdometerError(''); }} className="btn-secondary" disabled={odometerSaving}>Cancel</button>
+            <button onClick={handleSetOdometer} disabled={odometerSaving} className="btn-primary disabled:opacity-50">
+              {odometerSaving ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         isOpen={!!confirmImmobilize}
