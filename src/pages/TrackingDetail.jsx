@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, History, Gauge, Compass, Fuel, BatteryFull, Truck, Link2, Unlink, MapPin, User, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, History, Gauge, Compass, Fuel, BatteryFull, Truck, Link2, Unlink, MapPin, User, Lock, ShieldAlert, ShieldCheck, Phone, Pencil } from 'lucide-react';
 import Badge from '../components/Badge';
 import MapView from '../components/MapView';
 import Toast from '../components/Toast';
@@ -360,19 +360,29 @@ export default function TrackingDetail() {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-poppins font-bold text-secondary truncate">{device.name || 'Unnamed device'}</h1>
-                {canLinkTruck && (
-                  <button
-                    onClick={() => { setDeviceNameInput(device.name || ''); setDevicePhoneInput(device.phone || ''); setEditDevice(true); }}
-                    className="text-xs font-medium text-primary hover:underline flex-shrink-0"
-                  >
-                    Edit
-                  </button>
-                )}
               </div>
               <div className="flex items-center gap-2 mt-1">
                 <Badge status={statusLabel(device.status)} />
                 <span className="text-xs text-neutral-400 font-mono">{device.deviceImei}</span>
                 {device.nameOverridden && <span className="text-[10px] text-neutral-400">(name corrected)</span>}
+                <div className="ml-auto flex items-center gap-2 flex-shrink-0">
+                  {(device.driver?.phone || device.phone) && (
+                    <a
+                      href={`tel:${device.driver?.phone || device.phone}`}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary text-white text-xs font-bold hover:bg-primary/90 transition-colors"
+                    >
+                      <Phone size={12} /> Call
+                    </a>
+                  )}
+                  {canLinkTruck && (
+                    <button
+                      onClick={() => { setDeviceNameInput(device.name || ''); setDevicePhoneInput(device.phone || ''); setEditDevice(true); }}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-200 text-neutral-600 text-xs font-bold hover:border-primary hover:text-primary transition-colors"
+                    >
+                      <Pencil size={12} /> Edit
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
