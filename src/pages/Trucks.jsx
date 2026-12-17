@@ -162,6 +162,7 @@ export default function Trucks() {
   const openTruck = (truck) => {
     setSelectedTruck(truck);
     setEditForm({
+      registration: truck.regNo || '',
       category: truck.category || '14ft',
       capacity: stripPlaceholder(truck.capacity),
       make: stripPlaceholder(truck.make),
@@ -209,6 +210,7 @@ export default function Trucks() {
     setEditError('');
     try {
       const res = await api.patch(`/api/vehicles/trucks/${selectedTruck.id}`, {
+        registration: editForm.registration.trim() || undefined,
         // type and category are always saved as the same value (same as the broker panel and
         // RegisterTruck) — they used to be two independent fields here, so changing the category
         // left `type` stale and the fleet table kept showing the old one.
@@ -544,6 +546,17 @@ export default function Trucks() {
                 </div>
               </div>
             )}
+
+            <div>
+              <label className="form-label">Registration Number</label>
+              <input
+                type="text"
+                value={editForm.registration}
+                onChange={(e) => setEditForm((f) => ({ ...f, registration: e.target.value.toUpperCase() }))}
+                className="form-input font-mono"
+                placeholder="e.g. MH12AB1234"
+              />
+            </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
