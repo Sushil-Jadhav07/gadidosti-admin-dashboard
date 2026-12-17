@@ -80,6 +80,8 @@ function mapTruck(t) {
     insuranceExpiry: t.insuranceExpiry,
     status: t.status,
     statusLabel: STATUS_LABEL[t.status] || t.status,
+    gpsDeviceImei: t.gpsDeviceImei || null,
+    gpsDeviceName: t.gpsDeviceName || null,
   };
 }
 
@@ -99,6 +101,14 @@ export default function Trucks() {
   const [editForm, setEditForm] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
+
+  // GPS tracker name/phone correction — a separate mini-form/endpoint from the truck fields
+  // above (PATCH /api/tracking/devices/:imei/override, not /api/vehicles/trucks/:id), only
+  // shown at all when this truck actually has a device linked (gpsDeviceImei).
+  const [gpsNameInput, setGpsNameInput] = useState('');
+  const [gpsPhoneInput, setGpsPhoneInput] = useState('');
+  const [gpsSaving, setGpsSaving] = useState(false);
+  const [gpsError, setGpsError] = useState('');
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -162,6 +172,35 @@ export default function Trucks() {
       capacityTons: truck.capacityTons != null ? String(truck.capacityTons) : '',
     });
     setEditError('');
+    // Pre-filled with the truck's own stored tracker name (not necessarily the live vendor name
+    // if someone already corrected it from Live Tracking) — good enough as a starting point to
+    // edit from; this section won't even show if the truck has no device linked at all.
+    setGpsNameInput(truck.gpsDeviceName || '');
+    setGpsPhoneInput('');
+    setGpsError('');
+  };
+
+  const handleSaveGpsOverride = async () => {
+    if (!selectedTruck?.gpsDeviceImei) return;
+    const name = gpsNameInput.trim();
+    const phone = gpsPhoneInput.trim();
+    if (!name && !phone) {
+      setGpsError('Enter a name and/or phone number');
+      return;
+    }
+    setGpsSaving(true);
+    setGpsError('');
+    try {
+      const res = await api.patch(`/api/tracking/devices/${selectedTruck.gpsDeviceImei}/override`, {
+        display_name: name || undefined, display_phone: phone || undefined,
+      }, getToken());
+      if (!res.success) throw new Error(res.message || 'Failed to update tracker');
+      setToast({ message: 'GPS tracker updated', type: 'success' });
+    } catch (err) {
+      setGpsError(err.message || 'Failed to update tracker');
+    } finally {
+      setGpsSaving(false);
+    }
   };
 
   const handleSaveEdit = async () => {
@@ -473,6 +512,38 @@ export default function Trucks() {
               <span className="text-neutral-500">Truck Structure</span>
               <span className="font-medium">{TRUCK_BODY_TYPES.find((b) => b.value === selectedTruck.bodyType)?.label || 'Not specified'}</span>
             </div>
+
+            {/* Only shown for a truck that actually has a physical GPS tracker linked — a
+                separate endpoint/table from the truck fields below (gps_device_overrides, not
+                this truck's own row), so it has its own Save action rather than being bundled
+                into the main "Save Changes" submit. */}
+            {selectedTruck.gpsDeviceImei && (
+              <div className="bg-neutral-50 rounded-lg p-3 space-y-2.5">
+                <p className="text-xs font-semibold text-neutral-400 uppercase tracking-wide">GPS Tracker</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={gpsNameInput}
+                    onChange={(e) => setGpsNameInput(e.target.value)}
+                    className="form-input text-sm"
+                    placeholder="Display name"
+                  />
+                  <input
+                    type="text"
+                    value={gpsPhoneInput}
+                    onChange={(e) => setGpsPhoneInput(e.target.value)}
+                    className="form-input text-sm"
+                    placeholder="Phone number"
+                  />
+                </div>
+                {gpsError && <p className="text-xs text-danger">{gpsError}</p>}
+                <div className="flex justify-end">
+                  <button onClick={handleSaveGpsOverride} disabled={gpsSaving} className="btn-secondary !py-1.5 !px-3 text-xs disabled:opacity-50">
+                    {gpsSaving ? 'Saving...' : 'Save Tracker Info'}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div>

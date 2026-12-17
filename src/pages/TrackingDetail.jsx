@@ -179,6 +179,11 @@ export default function TrackingDetail() {
   const [odometerInput, setOdometerInput] = useState('');
   const [odometerSaving, setOdometerSaving] = useState(false);
   const [odometerError, setOdometerError] = useState('');
+  const [editDevice, setEditDevice] = useState(false);
+  const [deviceNameInput, setDeviceNameInput] = useState('');
+  const [devicePhoneInput, setDevicePhoneInput] = useState('');
+  const [deviceSaving, setDeviceSaving] = useState(false);
+  const [deviceError, setDeviceError] = useState('');
 
   const fetchDevice = useCallback(async ({ silent } = {}) => {
     if (!silent) setLoading(true);
@@ -292,6 +297,39 @@ export default function TrackingDetail() {
     }
   };
 
+  // Corrects the tracker's display name/phone when the vendor's own value is wrong or
+  // inconsistently formatted (e.g. "HR 63D 0385" vs "HR63D2758") — a plain text replacement
+  // (gps_device_overrides), unlike odometer's offset. Either field alone is a valid submit.
+  const handleSetDeviceOverride = async () => {
+    const name = deviceNameInput.trim();
+    const phone = devicePhoneInput.trim();
+    if (!name && !phone) {
+      setDeviceError('Enter a name and/or phone number');
+      return;
+    }
+    setDeviceSaving(true);
+    setDeviceError('');
+    try {
+      const res = await api.patch(`/api/tracking/devices/${imei}/override`, {
+        display_name: name || undefined, display_phone: phone || undefined,
+      }, getToken());
+      if (!res.success) throw new Error(res.message || 'Failed to update device');
+      setDevice((current) => (current ? {
+        ...current,
+        name: res.data?.display_name || current.name,
+        phone: res.data?.display_phone || current.phone,
+        nameOverridden: !!res.data?.display_name || current.nameOverridden,
+        phoneOverridden: !!res.data?.display_phone || current.phoneOverridden,
+      } : current));
+      setToast({ message: 'Device updated', type: 'success' });
+      setEditDevice(false);
+    } catch (err) {
+      setDeviceError(err.message || 'Failed to update device');
+    } finally {
+      setDeviceSaving(false);
+    }
+  };
+
   const marker = device && device.latitude != null && device.longitude != null
     ? [{ id: device.deviceImei, position: { lat: Number(device.latitude), lng: Number(device.longitude) }, iconUrl: buildTruckIcon(device.course), title: device.name }]
     : [];
@@ -319,11 +357,22 @@ export default function TrackingDetail() {
             <div className="w-14 h-14 bg-primary/10 rounded-xl flex items-center justify-center flex-shrink-0 overflow-hidden">
               <img src={TRUCK_IMAGE} alt="" className="w-11 h-11 object-contain" />
             </div>
-            <div>
-              <h1 className="text-2xl font-poppins font-bold text-secondary">{device.name || 'Unnamed device'}</h1>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-2xl font-poppins font-bold text-secondary truncate">{device.name || 'Unnamed device'}</h1>
+                {canLinkTruck && (
+                  <button
+                    onClick={() => { setDeviceNameInput(device.name || ''); setDevicePhoneInput(device.phone || ''); setEditDevice(true); }}
+                    className="text-xs font-medium text-primary hover:underline flex-shrink-0"
+                  >
+                    Edit
+                  </button>
+                )}
+              </div>
               <div className="flex items-center gap-2 mt-1">
                 <Badge status={statusLabel(device.status)} />
                 <span className="text-xs text-neutral-400 font-mono">{device.deviceImei}</span>
+                {device.nameOverridden && <span className="text-[10px] text-neutral-400">(name corrected)</span>}
               </div>
             </div>
           </div>
@@ -332,6 +381,21 @@ export default function TrackingDetail() {
             <div className="card p-4 text-sm text-amber-700 bg-amber-50 border border-amber-200 flex items-center gap-2">
               <History size={16} className="flex-shrink-0" />
               <span>Live tracking is unavailable right now — showing the last known position{device.lastSeenAt ? `, from ${formatDateTime(device.lastSeenAt)}` : ''}.</span>
+            </div>
+          )}
+
+          {/* Where/since-when the truck has been sitting still — only present when the backend's
+              getCurrentStopInfo found the vehicle is presently idle (see its own comment for why
+              durationSec can legitimately read as a conservative underestimate on a device that's
+              gone quiet while parked). Absent entirely while moving. */}
+          {device.currentStop && (
+            <div className="card p-4 text-sm bg-neutral-50 border border-neutral-100 flex items-start gap-2">
+              <MapPin size={16} className="flex-shrink-0 text-neutral-400 mt-0.5" />
+              <span className="text-neutral-600">
+                Stopped at <span className="font-medium text-secondary">{device.currentStop.address || `${device.currentStop.lat}, ${device.currentStop.lng}`}</span>
+                {' '}since {formatDateTime(device.currentStop.since)}
+                {device.currentStop.durationSec > 0 ? ` (${Math.round(device.currentStop.durationSec / 60)} min)` : ''}
+              </span>
             </div>
           )}
 
@@ -493,6 +557,46 @@ export default function TrackingDetail() {
           <button onClick={() => fetchDevice()} className="text-sm text-primary underline">Retry</button>
         </div>
       )}
+
+      <Modal
+        isOpen={editDevice}
+        onClose={() => { setEditDevice(false); setDeviceError(''); }}
+        title="Correct tracker name/phone"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-neutral-600">
+            Overrides what's shown everywhere for this device when the GPS vendor's own value is
+            wrong or inconsistently formatted. Leave a field blank to leave it unchanged.
+          </p>
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 uppercase tracking-wide mb-1.5">Display Name</label>
+            <input
+              type="text"
+              value={deviceNameInput}
+              onChange={(e) => setDeviceNameInput(e.target.value)}
+              className="form-input w-full"
+              autoFocus
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 uppercase tracking-wide mb-1.5">Phone Number</label>
+            <input
+              type="text"
+              value={devicePhoneInput}
+              onChange={(e) => setDevicePhoneInput(e.target.value)}
+              className="form-input w-full"
+            />
+          </div>
+          {deviceError && <p className="text-xs text-danger">{deviceError}</p>}
+          <div className="flex justify-end gap-2">
+            <button onClick={() => { setEditDevice(false); setDeviceError(''); }} className="btn-secondary" disabled={deviceSaving}>Cancel</button>
+            <button onClick={handleSetDeviceOverride} disabled={deviceSaving} className="btn-primary disabled:opacity-50">
+              {deviceSaving ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         isOpen={editOdometer}
